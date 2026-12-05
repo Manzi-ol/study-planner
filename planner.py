@@ -88,6 +88,7 @@ def plan(topics, hours_per_day, exam_date, start_date=None):
 
     total_capacity = _quarter(days * hours)
     remaining = _allocate(cleaned, total_capacity)
+    allocated = dict(remaining)
     names = [t["name"] for t in cleaned]
 
     schedule = []
@@ -137,6 +138,6 @@ def plan(topics, hours_per_day, exam_date, start_date=None):
         "days": days,
         "hours_per_day": hours,
         "total_hours": _quarter(sum(day["total_hours"] for day in schedule)),
-        "topic_hours": remaining,
+        "topic_hours": allocated,
         "schedule": schedule,
     }
