@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Planner</title>
+  <style>
+    :root { --ink:#102a43; --muted:#627d98; --accent:#0f766e; --line:#d9e2ec; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; color:var(--ink); background:#f7fafc; }
+    header { max-width:960px; margin:0 auto; padding:48px 24px 8px; }
+    h1 { margin:0 0 8px; font-size:2.2rem; }
+    p.lead { margin:0; color:var(--muted); }
+    main { max-width:960px; margin:0 auto; padding:24px; display:grid; gap:24px; grid-template-columns: 320px 1fr; }
+    @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+    form { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px; height:max-content; }
+    label { display:block; font-weight:600; margin:14px 0 6px; }
+    label:first-child { margin-top:0; }
+    textarea, input { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+    button { width:100%; margin-top:18px; background:var(--accent); color:#fff; border:0; padding:12px; border-radius:9px; font:inherit; font-weight:600; cursor:pointer; }
+    #status { color:#b91c1c; margin-bottom:10px; min-height:1.2em; }
+    .day { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
+    .day h3 { margin:0 0 4px; font-size:1rem; }
+    .day .date { color:var(--muted); font-size:.85rem; }
+    .session { display:flex; justify-content:space-between; gap:12px; border-top:1px dashed var(--line); padding:8px 0; font-size:.92rem; }
+    .session span:last-child { color:var(--muted); white-space:nowrap; }
+    .summary { font-weight:600; margin-bottom:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Study Planner</h1>
+    <p class="lead">A realistic day-by-day plan between today and exam day.</p>
+  </header>
+  <main>
+    <form id="form">
+      <label for="topics">Topics (one per line, optional weight: Algebra 5)</label>
+      <textarea id="topics" rows="5" placeholder="Algebra 5&#10;Biology 3&#10;Essay writing 2"></textarea>
+      <label for="hours">Hours per day</label>
+      <input id="hours" type="number" min="0.5" max="12" step="0.5" value="2">
+      <label for="exam">Exam date</label>
+      <input id="exam" type="date">
+      <label for="start">Start date (optional)</label>
+      <input id="start" type="date">
+      <button type="submit">Build my plan</button>
+    </form>
+    <section>
+      <div id="status"></div>
+      <div id="output"></div>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById("form");
+    const status = document.getElementById("status");
+    const output = document.getElementById("output");
+    const startInput = document.getElementById("start");
+    const today = new Date().toISOString().slice(0, 10);
+    if (!startInput.value) startInput.value = today;
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      status.textContent = "";
+      output.innerHTML = "";
+      const topics = document.getElementById("topics").value
+        .split("\n").map((line) => line.trim()).filter(Boolean)
+        .map((line) => {
+          const parts = line.split(/\s+/);
+          const last = parts[parts.length - 1];
+          if (parts.length > 1 && /^[1-5]$/.test(last)) {
+            return { name: parts.slice(0, -1).join(" "), weight: Number(last) };
+          }
+          return { name: line, weight: 3 };
+        });
+      const response = await fetch("/api/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topics,
+          hours_per_day: Number(document.getElementById("hours").value),
+          exam_date: document.getElementById("exam").value,
+          start_date: startInput.value
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) { status.textContent = data.error; return; }
+      const summary = document.createElement("div");
+      summary.className = "summary";
+      summary.textContent = data.days + " days, " + data.total_hours + " hours total. Exam on " + data.exam + ".";
+      output.appendChild(summary);
+      data.schedule.forEach((day) => {
+        const card = document.createElement("article");
+        card.className = "day";
+        const title = document.createElement("h3");
+        title.textContent = day.weekday;
+        const dateLine = document.createElement("div");
+        dateLine.className = "date";
+        dateLine.textContent = day.date + " - " + day.total_hours + "h";
+        card.append(title, dateLine);
+        day.sessions.forEach((session) => {
+          const row = document.createElement("div");
+          row.className = "session";
+          const left = document.createElement("span");
+          left.textContent = session.topic + " (" + session.focus + ")";
+          const right = document.createElement("span");
+          right.textContent = session.hours + "h";
+          row.append(left, right);
+          card.appendChild(row);
+        });
+        output.appendChild(card);
+      });
+    });
+  </script>
+</body>
+</html>
